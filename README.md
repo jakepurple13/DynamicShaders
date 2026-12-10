@@ -14,6 +14,8 @@ Write one AGSL/SkSL shader and draw it on **Android, iOS, desktop and web** with
 
 **[Live demo](https://jakepurple13.github.io/DynamicShaders/demo/)** · **[Docs](https://jakepurple13.github.io/DynamicShaders/)** · **[API](https://jakepurple13.github.io/DynamicShaders/api/dynamicshaders/)**
 
+To try your own shader, open the demo's **Editor** and paste it in. It makes a control for each uniform the shader declares, points errors to their line, and gives you a link to share the shader.
+
 ## Install
 
 ```kotlin

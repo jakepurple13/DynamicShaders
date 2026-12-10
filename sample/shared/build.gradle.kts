@@ -21,6 +21,8 @@ kotlin {
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions { jvmTarget = JvmTarget.JVM_11 }
+        // Packages the editor's bundled font for Android.
+        androidResources { enable = true }
     }
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
@@ -35,6 +37,8 @@ kotlin {
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs { browser() }
 
+    compilerOptions { optIn.add("kotlin.io.encoding.ExperimentalEncodingApi") }
+
     sourceSets {
         commonMain {
             kotlin.srcDir(generateSampleShaders.map { it.outputDir })
@@ -44,7 +48,18 @@ kotlin {
                 implementation(libs.compose.foundation)
                 implementation(libs.compose.ui)
                 implementation(libs.compose.material3)
+                implementation(libs.compose.components.resources)
             }
         }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+        jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
+        }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.programmersbox.dynamicshaders.sample.resources"
 }

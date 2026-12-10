@@ -7,15 +7,19 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,13 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +49,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.programmersbox.dynamicshaders.DynamicShader
 import com.programmersbox.dynamicshaders.ShaderBackend
+import com.programmersbox.dynamicshaders.ShaderSource
 import com.programmersbox.dynamicshaders.ShaderUniform
 import com.programmersbox.dynamicshaders.asUniform
 import com.programmersbox.dynamicshaders.shaderRendererName
@@ -64,12 +69,21 @@ val palettes = listOf(
 
 private const val EDITOR = "editor"
 
-/** The DynamicShaders demo: a gallery of shaders, live uniforms and a live shader editor. */
+/** Wide windows show the editor as a side panel; narrower ones as a bottom sheet. */
+private val SidePanelMinWidth = 840.dp
+
+/**
+ * The DynamicShaders demo: a gallery of shaders with live uniforms, and an editor that runs any
+ * pasted shader and makes a control for each uniform it declares.
+ */
 @Composable
 fun App(initialBackend: ShaderBackend = ShaderBackend.Auto) {
     MaterialTheme(colorScheme = darkColorScheme()) {
-        var selected by remember { mutableStateOf(SampleShaders.all.keys.first { it == "caustics" }) }
-        var editorSource by remember { mutableStateOf(SampleShaders.plasma) }
+        val sharedShader = remember { sharedShaderFromLink() }
+        var selected by remember { mutableStateOf(if (sharedShader != null) EDITOR else "caustics") }
+        var editorCode by remember { mutableStateOf(TextFieldValue(sharedShader ?: EditorSamples.bands)) }
+        var editorValues by remember { mutableStateOf(emptyMap<String, ControlValue>()) }
+        var shareLabel by remember { mutableStateOf("Copy link") }
         var backend by remember { mutableStateOf(initialBackend) }
         var animate by remember { mutableStateOf(true) }
         var speed by remember { mutableFloatStateOf(1f) }
@@ -80,21 +94,31 @@ fun App(initialBackend: ShaderBackend = ShaderBackend.Auto) {
         val intensity = remember { Animatable(0.3f) }
         val scope = rememberCoroutineScope()
 
-        val shader = if (selected == EDITOR) editorSource else SampleShaders.all.getValue(selected)
-        val uniforms = mapOf(
-            "uTouch" to touch.asUniform(),
-            "uIntensity" to intensity.value.asUniform(),
-            "uSpeed" to speed.asUniform(),
-            "uPrimaryColor" to ShaderUniform.rgb(palette.primary),
-            "uAccentColor" to ShaderUniform.rgb(palette.accent),
-            "uBaseColor" to ShaderUniform.rgb(palette.base),
-            "uRings" to rings.toInt().asUniform(),
-            "uColor" to palette.primary.asUniform(),
-        )
+        val inEditor = selected == EDITOR
+        val code = if (inEditor) editorCode.text else SampleShaders.all.getValue(selected)
+        val source = remember(code) { ShaderSource(code) }
+        val controls = remember(source) { controlsFor(source) }
+        val controlValues = valuesFor(controls, editorValues)
+        LaunchedEffect(editorCode.text) { shareLabel = "Copy link" }
 
-        Box(Modifier.fillMaxSize().background(Color(0xFF0A0F1E))) {
+        val uniforms = if (inEditor) {
+            uniformsFor(controls, controlValues, touch.asUniform())
+        } else {
+            mapOf(
+                "uTouch" to touch.asUniform(),
+                "uIntensity" to intensity.value.asUniform(),
+                "uSpeed" to speed.asUniform(),
+                "uPrimaryColor" to ShaderUniform.rgb(palette.primary),
+                "uAccentColor" to ShaderUniform.rgb(palette.accent),
+                "uBaseColor" to ShaderUniform.rgb(palette.base),
+                "uRings" to rings.toInt().asUniform(),
+                "uColor" to palette.primary.asUniform(),
+            )
+        }
+
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0A0F1E))) {
             DynamicShader(
-                shader = shader,
+                source = source,
                 modifier = Modifier.fillMaxSize().testTag("shader"),
                 uniforms = uniforms,
                 animate = animate,
@@ -116,82 +140,157 @@ fun App(initialBackend: ShaderBackend = ShaderBackend.Auto) {
                 },
             )
 
-            Column(
-                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp)
-                    .widthIn(max = 560.dp).fillMaxWidth(),
+            val wide = maxWidth >= SidePanelMinWidth
+            val compactEditor = !wide || maxHeight < 700.dp
+            val panelModifier = when {
+                inEditor && wide -> Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)
+                    .width(540.dp).fillMaxHeight()
+                inEditor -> Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp)
+                    .fillMaxWidth().height(maxHeight * 0.85f)
+                else -> Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp)
+                    .widthIn(max = 560.dp).fillMaxWidth()
+            }
+
+            Surface(
+                modifier = panelModifier,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (inEditor) 0.92f else 0.82f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Column(
-                        Modifier.padding(16.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("DynamicShaders", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Renderer: ${shaderRendererName(backend)} · tap anywhere for a ripple",
-                            style = MaterialTheme.typography.bodySmall,
+                            if (inEditor) "Shader editor" else "DynamicShaders",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                         )
+                        if (inEditor) CompileStatus(hasError = error != null)
+                    }
+                    Text(
+                        if (inEditor) {
+                            "Paste AGSL or SkSL. It recompiles as you type. Renderer: ${shaderRendererName(backend)}"
+                        } else {
+                            "Renderer: ${shaderRendererName(backend)} · tap anywhere for a ripple"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
 
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (SampleShaders.all.keys + EDITOR).forEach { name ->
-                                FilterChip(
-                                    selected = selected == name,
-                                    onClick = { selected = name },
-                                    label = { Text(name.replaceFirstChar { it.uppercase() }) },
-                                )
-                            }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            palettes.forEach { p ->
-                                FilterChip(
-                                    selected = palette == p,
-                                    onClick = { palette = p },
-                                    label = { Text(p.name) },
-                                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(p.primary)) },
-                                )
-                            }
-                        }
-
-                        LabeledSlider("Speed ${speed.format1()}x", speed, 0.2f..4f) { speed = it }
-                        if (selected == "rings") LabeledSlider("Rings ${rings.toInt()}", rings, 1f..20f) { rings = it }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Animate", Modifier.weight(1f))
-                            Switch(checked = animate, onCheckedChange = { animate = it })
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShaderBackend.entries.forEach { b ->
-                                FilterChip(selected = backend == b, onClick = { backend = b }, label = { Text(b.name) })
-                            }
-                        }
-
-                        if (selected == EDITOR) {
-                            OutlinedTextField(
-                                value = editorSource,
-                                onValueChange = { editorSource = it },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
-                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                                label = { Text("AGSL / SkSL") },
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (SampleShaders.all.keys + EDITOR).forEach { name ->
+                            FilterChip(
+                                selected = selected == name,
+                                onClick = { selected = name },
+                                label = { Text(name.replaceFirstChar { it.uppercase() }) },
                             )
                         }
+                    }
 
-                        error?.let {
-                            Text(
-                                it,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            )
+                    if (inEditor) {
+                        ShaderEditor(
+                            code = editorCode,
+                            onCodeChange = { editorCode = it },
+                            startingPoints = startingPoints,
+                            controls = controls,
+                            values = controlValues,
+                            onValueChange = { name, value -> editorValues = controlValues + (name to value) },
+                            touchLabel = "${touch.x.format2()}, ${touch.y.format2()}",
+                            error = error,
+                            shareLabel = if (canShareShaderLinks) shareLabel else null,
+                            onShare = {
+                                shareLabel = if (shareShaderLink(editorCode.text)) "Link copied" else "Couldn't copy"
+                            },
+                            modifier = Modifier.weight(1f),
+                            compact = compactEditor,
+                        )
+                        BackendRow(backend, animate, { backend = it }, { animate = it })
+                    } else {
+                        GalleryControls(
+                            selected = selected,
+                            palette = palette,
+                            onPalette = { palette = it },
+                            speed = speed,
+                            onSpeed = { speed = it },
+                            rings = rings,
+                            onRings = { rings = it },
+                            error = error,
+                        ) {
+                            BackendRow(backend, animate, { backend = it }, { animate = it })
                         }
-                        Spacer(Modifier.size(2.dp))
                     }
                 }
             }
         }
+    }
+}
+
+/** The gallery's shaders plus two that show off the editor. */
+private val startingPoints: List<StartingPoint> =
+    listOf(StartingPoint("Bands", EditorSamples.bands)) +
+        SampleShaders.all.map { (name, code) -> StartingPoint(name.replaceFirstChar { it.uppercase() }, code) } +
+        StartingPoint("Error example", EditorSamples.broken)
+
+@Composable
+private fun GalleryControls(
+    selected: String,
+    palette: Palette,
+    onPalette: (Palette) -> Unit,
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    rings: Float,
+    onRings: (Float) -> Unit,
+    error: String?,
+    footer: @Composable () -> Unit,
+) {
+    Column(
+        Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            palettes.forEach { p ->
+                FilterChip(
+                    selected = palette == p,
+                    onClick = { onPalette(p) },
+                    label = { Text(p.name) },
+                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(p.primary)) },
+                )
+            }
+        }
+
+        LabeledSlider("Speed ${speed.format1()}x", speed, 0.2f..4f, onSpeed)
+        if (selected == "rings") LabeledSlider("Rings ${rings.toInt()}", rings, 1f..20f, onRings)
+
+        footer()
+
+        error?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            )
+        }
+        Spacer(Modifier.size(2.dp))
+    }
+}
+
+@Composable
+private fun BackendRow(
+    backend: ShaderBackend,
+    animate: Boolean,
+    onBackend: (ShaderBackend) -> Unit,
+    onAnimate: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ShaderBackend.entries.forEach { b ->
+                FilterChip(selected = backend == b, onClick = { onBackend(b) }, label = { Text(b.name) })
+            }
+        }
+        Text("Animate", style = MaterialTheme.typography.labelLarge)
+        Switch(checked = animate, onCheckedChange = onAnimate)
     }
 }
 
@@ -206,6 +305,11 @@ private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPoin
 private fun Float.format1(): String {
     val tenths = kotlin.math.round(this * 10).toInt()
     return "${tenths / 10}.${tenths % 10}"
+}
+
+private fun Float.format2(): String {
+    val hundredths = kotlin.math.round(this * 100).toInt()
+    return "${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')}"
 }
 
 private fun androidx.compose.ui.unit.IntSize.toSizeF() =
