@@ -1,7 +1,7 @@
 # DynamicShaders
 
 [![CI](https://github.com/jakepurple13/DynamicShaders/actions/workflows/ci.yml/badge.svg)](https://github.com/jakepurple13/DynamicShaders/actions/workflows/ci.yml)
-[![Maven Central](https://img.shields.io/maven-central/v/com.programmersbox/dynamicshaders)](https://central.sonatype.com/artifact/com.programmersbox/dynamicshaders)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.jakepurple13/dynamicshaders)](https://central.sonatype.com/artifact/io.github.jakepurple13/dynamicshaders)
 [![Demo](https://img.shields.io/badge/demo-live-7c5cff)](https://jakepurple13.github.io/DynamicShaders/demo/)
 
 Write one AGSL/SkSL shader and draw it on **Android, iOS, desktop and web** with Compose Multiplatform. You add one dependency and nothing else: no Rust, NDK or ProGuard rules.
@@ -18,7 +18,7 @@ Write one AGSL/SkSL shader and draw it on **Android, iOS, desktop and web** with
 
 ```kotlin
 // commonMain (or an Android module)
-implementation("com.programmersbox:dynamicshaders:<version>")
+implementation("io.github.jakepurple13:dynamicshaders:<version>")
 ```
 
 ## Use

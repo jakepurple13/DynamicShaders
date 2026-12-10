@@ -1,11 +1,11 @@
 ---
 name: dynamic-shaders
-description: Use when adding, writing, or debugging GPU shaders in a Compose Multiplatform or Jetpack Compose app with the DynamicShaders library (com.programmersbox:dynamicshaders), including the DynamicShader composable, ShaderUniform values, AGSL/SkSL shader code, touch-reactive or animated backgrounds, and shader errors on Android 7-12, Android 13+, iOS, desktop or web.
+description: Use when adding, writing, or debugging GPU shaders in a Compose Multiplatform or Jetpack Compose app with the DynamicShaders library (io.github.jakepurple13:dynamicshaders), including the DynamicShader composable, ShaderUniform values, AGSL/SkSL shader code, touch-reactive or animated backgrounds, and shader errors on Android 7-12, Android 13+, iOS, desktop or web.
 ---
 
 # DynamicShaders
 
-`com.programmersbox:dynamicshaders` draws one AGSL/SkSL fragment shader on Android, iOS, desktop (JVM) and web (JS and Wasm) with Compose Multiplatform. No extra setup: no Rust toolchain, NDK or ProGuard rules for the app.
+`io.github.jakepurple13:dynamicshaders` draws one AGSL/SkSL fragment shader on Android, iOS, desktop (JVM) and web (JS and Wasm) with Compose Multiplatform. No extra setup: no Rust toolchain, NDK or ProGuard rules for the app.
 
 | Platform | Renderer |
 |---|---|
@@ -18,7 +18,7 @@ description: Use when adding, writing, or debugging GPU shaders in a Compose Mul
 ```kotlin
 // build.gradle.kts of the module with Compose code (commonMain for multiplatform)
 dependencies {
-    implementation("com.programmersbox:dynamicshaders:<version>")
+    implementation("io.github.jakepurple13:dynamicshaders:<version>")
 }
 ```
 

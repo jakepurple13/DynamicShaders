@@ -42,7 +42,7 @@
 <section id="start">
   <h2>Get started</h2>
   <p>Add the dependency to <code>commonMain</code>, or to an Android-only module:</p>
-<pre><code>implementation("com.programmersbox:dynamicshaders:<span id="version">&lt;version&gt;</span>")</code></pre>
+<pre><code>implementation("io.github.jakepurple13:dynamicshaders:<span id="version">&lt;version&gt;</span>")</code></pre>
   <p>Then draw a shader:</p>
 <pre><code>DynamicShader(
     shader = """
@@ -208,7 +208,7 @@ void main() {
 
 <script>
 // Latest published version from Maven Central.
-fetch("https://search.maven.org/solrsearch/select?q=g:com.programmersbox+AND+a:dynamicshaders&rows=1&wt=json")
+fetch("https://search.maven.org/solrsearch/select?q=g:io.github.jakepurple13+AND+a:dynamicshaders&rows=1&wt=json")
   .then(r => r.json())
   .then(d => { const v = d.response.docs[0]?.latestVersion; if (v) document.getElementById("version").textContent = v; })
   .catch(() => {});

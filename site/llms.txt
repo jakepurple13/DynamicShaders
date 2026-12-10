@@ -1,6 +1,6 @@
 # DynamicShaders
 
-> Compose Multiplatform library (Maven: com.programmersbox:dynamicshaders) that draws one AGSL/SkSL fragment shader on Android, iOS, desktop (JVM) and web (JS, Wasm). It uses RuntimeShader on Android 13+, Skia RuntimeEffect on iOS/desktop/web, and a bundled Rust OpenGL ES 2.0 renderer (AGSL translated to GLSL ES 1.00) on Android 7-12. Apps add one dependency and nothing else.
+> Compose Multiplatform library (Maven: io.github.jakepurple13:dynamicshaders) that draws one AGSL/SkSL fragment shader on Android, iOS, desktop (JVM) and web (JS, Wasm). It uses RuntimeShader on Android 13+, Skia RuntimeEffect on iOS/desktop/web, and a bundled Rust OpenGL ES 2.0 renderer (AGSL translated to GLSL ES 1.00) on Android 7-12. Apps add one dependency and nothing else.
 
 Key facts for writing code with it:
 

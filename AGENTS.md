@@ -13,8 +13,8 @@ shader to GLSL ES 1.00 and draws it with OpenGL ES 2.0.
 
 | Path | What |
 |---|---|
-| `dynamicshaders/` | The KMP library (`com.programmersbox:dynamicshaders`). `commonMain` holds the API (`DynamicShader`, `ShaderUniform`, `ShaderSource`). `skikoMain` (jvm, ios, js, wasmJs) uses Skia `RuntimeEffect`. `androidMain` uses `RuntimeShader` on API 33+ and `dynamicshaders-gl` below that. |
-| `dynamicshaders-gl/` | Android library (`com.programmersbox:dynamicshaders-gl`) with `GlShaderRenderer` and `GlShaderView` (TextureView + EGL thread). |
+| `dynamicshaders/` | The KMP library (`io.github.jakepurple13:dynamicshaders`). `commonMain` holds the API (`DynamicShader`, `ShaderUniform`, `ShaderSource`). `skikoMain` (jvm, ios, js, wasmJs) uses Skia `RuntimeEffect`. `androidMain` uses `RuntimeShader` on API 33+ and `dynamicshaders-gl` below that. |
+| `dynamicshaders-gl/` | Android library (`io.github.jakepurple13:dynamicshaders-gl`) with `GlShaderRenderer` and `GlShaderView` (TextureView + EGL thread). |
 | `dynamicshaders-gl/rust/` | Rust crate: `translate.rs` (AGSL to GLSL, pure, host-testable), `renderer.rs` (GLES2), `bridge.rs` (JNI via `RegisterNatives`). |
 | `shaders/*.agsl` | Sample shaders. Single source of truth: Rust tests read them, and `buildSrc/GenerateShaderSources` turns them into a Kotlin `SampleShaders` object for tests, samples and benchmarks. |
 | `sample/` | Demo app: `shared` (UI), `androidApp`, `desktopApp`, `webApp`; `iosApp/` is the Xcode project. |
