@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests, GLSL validation)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dynamicshaders-gl/rust
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y glslang-tools
+      - run: rustup component add rustfmt clippy && rustup target add aarch64-linux-android
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --target aarch64-linux-android -- -D warnings
+      # translated_samples_are_valid_glsl_es_100 compiles every sample with glslangValidator.
+      - run: cargo test
+
+  jvm:
+    name: Desktop (JVM) tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: ./gradlew :dynamicshaders:jvmTest :benchmarks:jvm:compileKotlin :sample:desktopApp:compileKotlin
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jvm-test-reports
+          path: dynamicshaders/build/reports/tests
+
+  web:
+    name: Web (JS + Wasm) tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: ./gradlew :dynamicshaders:jsBrowserTest :dynamicshaders:wasmJsBrowserTest :sample:webApp:wasmJsBrowserDistribution
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-test-reports
+          path: dynamicshaders/build/reports/tests
+
+  ios:
+    name: iOS simulator tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: ./gradlew :dynamicshaders:iosSimulatorArm64Test
+      - name: Build the iOS sample app
+        run: >
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-reports
+          path: dynamicshaders/build/reports/tests
+
+  android-build:
+    name: Android build (AAR, 16 KB alignment, minified sample)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          android-native: "true"
+      - run: ./gradlew :dynamicshaders-gl:assembleRelease :dynamicshaders:assemble :sample:androidApp:assembleRelease
+      - name: Check native libraries are 16 KB page aligned
+        run: |
+          NDK=$(grep '^android-ndk' gradle/libs.versions.toml | cut -d'"' -f2)
+          READELF="$ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for so in dynamicshaders-gl/build/rustJniLibs/*/libdynamic_shaders.so; do
+            align=$("$READELF" -lW "$so" | awk '/LOAD/{print $NF}' | sort -u)
+            echo "$so: $align"
+            [ "$align" = "0x4000" ] || { echo "::error file=$so::LOAD segments are not 16 KB aligned ($align)"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sample-release-apk
+          path: sample/androidApp/build/outputs/apk/release/*.apk
+
+  android-device:
+    name: Android device tests (API ${{ matrix.api }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 29 and 31 use the Rust OpenGL renderer, 34 uses RuntimeShader (and OpenGL when forced).
+        api: [29, 31, 34]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/setup
+        with:
+          android-native: "true"
+      - name: Build test APKs
+        run: ./gradlew :dynamicshaders-gl:assembleDebugAndroidTest :dynamicshaders:assembleAndroidDeviceTest :sample:androidApp:assembleRelease
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            ./gradlew :dynamicshaders-gl:connectedDebugAndroidTest :dynamicshaders:connectedAndroidDeviceTest
+            scripts/smoke-test-release.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-test-results-api${{ matrix.api }}
+          path: |
+            dynamicshaders/build/outputs/androidTest-results
+            dynamicshaders-gl/build/outputs/androidTest-results
+            dynamicshaders/build/reports/androidTests
+            dynamicshaders-gl/build/reports/androidTests

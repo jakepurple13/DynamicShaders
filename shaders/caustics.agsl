@@ -1,0 +1,37 @@
+// Ocean caustics with a ripple that spreads from the last touch point.
+uniform float uTime;
+uniform float2 uResolution;
+uniform float2 uTouch;        // normalized, top-left origin
+uniform float uIntensity;
+uniform float uSpeed;
+uniform float3 uPrimaryColor;
+uniform float3 uAccentColor;
+uniform float3 uBaseColor;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / uResolution;
+    float aspect = uResolution.x / uResolution.y;
+    float2 p = uv * float2(aspect, 1.0);
+    float2 touch = uTouch * float2(aspect, 1.0);
+
+    float t = fract(uTime * 0.08 * uSpeed) * 6.28318;
+    float tFast = fract(uTime * 0.45 * uSpeed);
+
+    float2 p1 = p * 4.5 + float2(sin(t) * 0.3, cos(t) * 0.2);
+    float c1 = abs(sin(p1.x + p1.y) + cos(p1.x - p1.y));
+    float2 p2 = p * 8.0 - float2(cos(t * 1.5) * 0.4, sin(t * 1.2) * 0.4);
+    float c2 = abs(sin(p2.x - p2.y) * cos(p2.x + p2.y));
+
+    float caustic = smoothstep(0.3, 0.95, (c1 + c2) * 0.5);
+    float3 col = uBaseColor;
+    col += uPrimaryColor * caustic * 0.45;
+    col += uAccentColor * pow(caustic, 3.0) * 0.35;
+
+    float d = distance(p, touch);
+    float radius = fract(tFast * 1.8);
+    float ring = smoothstep(0.08, 0.0, abs(d - radius * 0.6)) * (1.0 - radius);
+    float ring2 = smoothstep(0.05, 0.0, abs(d - radius * 0.3)) * (1.0 - radius) * 0.4;
+    col += uPrimaryColor * (ring + ring2) * uIntensity * 1.2;
+
+    return half4(half3(saturate(col)), 1.0);
+}

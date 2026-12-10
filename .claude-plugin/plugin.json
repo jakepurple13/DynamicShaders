@@ -1,0 +1,10 @@
+{
+  "name": "dynamic-shaders",
+  "description": "Teaches Claude Code to add and debug GPU shaders with the DynamicShaders Compose Multiplatform library.",
+  "version": "0.1.0",
+  "author": { "name": "jakepurple13", "url": "https://github.com/jakepurple13" },
+  "homepage": "https://jakepurple13.github.io/DynamicShaders/",
+  "repository": "https://github.com/jakepurple13/DynamicShaders",
+  "license": "Apache-2.0",
+  "keywords": ["compose", "kotlin-multiplatform", "shaders", "agsl", "sksl"]
+}

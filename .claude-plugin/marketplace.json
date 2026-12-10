@@ -1,0 +1,11 @@
+{
+  "name": "dynamic-shaders",
+  "owner": { "name": "jakepurple13" },
+  "plugins": [
+    {
+      "name": "dynamic-shaders",
+      "source": "./",
+      "description": "Skill for using the DynamicShaders Compose Multiplatform shader library."
+    }
+  ]
+}

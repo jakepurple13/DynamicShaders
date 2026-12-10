@@ -1,0 +1,14 @@
+// Concentric rings with an integer ring count, showing int uniforms.
+uniform float uTime;
+uniform float2 uResolution;
+uniform int uRings;
+layout(color) uniform half4 uColor;
+
+half4 main(float2 fragCoord) {
+    float2 p = (fragCoord - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+    float r = length(p);
+    float bands = sin(r * float(uRings) * 6.283185 - uTime * 2.0) * 0.5 + 0.5;
+    float fade = smoothstep(0.5, 0.0, r);
+    float a = bands * fade * uColor.a;
+    return half4(uColor.rgb * a, a);
+}

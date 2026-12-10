@@ -1,0 +1,30 @@
+[package]
+name = "dynamic_shaders"
+version = "0.1.0"
+edition = "2021"
+description = "OpenGL ES 2.0 fallback renderer for the DynamicShaders Compose Multiplatform library"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+# cdylib: the libdynamic_shaders.so packaged in the Android AAR.
+# rlib: lets `cargo test` / `cargo bench` link the translator on the host.
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false }
+
+[[bench]]
+name = "translate"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# Keep unwinding so panics can be caught at the JNI boundary instead of aborting the app.
+panic = "unwind"

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DynamicShaders: one shader for Android, iOS, desktop and web</title>
+<meta name="description" content="Compose Multiplatform library that runs one AGSL/SkSL shader on Android, iOS, desktop and web, with a Rust OpenGL ES fallback for Android 7-12.">
+<link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">DynamicShaders</a>
+  <nav>
+    <a href="#start">Get started</a>
+    <a href="#how">How it works</a>
+    <a href="#shaders">Writing shaders</a>
+    <a href="#benchmarks">Benchmarks</a>
+    <a href="#agents">AI agents</a>
+    <a href="api/dynamicshaders/">API</a>
+    <a href="https://github.com/jakepurple13/DynamicShaders">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-text">
+    <h1>One shader. Every screen.</h1>
+    <p class="lede">DynamicShaders is a Compose Multiplatform library that draws one AGSL/SkSL shader on Android, iOS, desktop and web. It also runs on Android 7&ndash;12, which have no runtime shader API, through a small Rust OpenGL ES renderer.</p>
+    <p class="lede">You add one dependency and nothing else: no Rust, NDK or ProGuard rules.</p>
+    <div class="cta">
+      <a class="button primary" href="demo/">Open the full demo</a>
+      <a class="button" href="#start">Get started</a>
+    </div>
+  </div>
+  <div class="demo-frame">
+    <iframe src="demo/" title="DynamicShaders live demo" loading="lazy"></iframe>
+    <p class="caption">The sample app, compiled to WebAssembly. Tap the shader to make a ripple.</p>
+  </div>
+</section>
+
+<section id="start">
+  <h2>Get started</h2>
+  <p>Add the dependency to <code>commonMain</code>, or to an Android-only module:</p>
+<pre><code>implementation("com.programmersbox:dynamicshaders:<span id="version">&lt;version&gt;</span>")</code></pre>
+  <p>Then draw a shader:</p>
+<pre><code>DynamicShader(
+    shader = """
+        uniform float uTime;
+        uniform float2 uResolution;
+        uniform float3 uTint;
+
+        half4 main(float2 fragCoord) {
+            float2 uv = fragCoord / uResolution;
+            float wave = 0.5 + 0.5 * sin(uTime * 2.0 + uv.x * 10.0);
+            return half4(half3(uTint * wave), 1.0);
+        }
+    """,
+    uniforms = mapOf("uTint" to ShaderUniform.rgb(Color.Cyan)),
+    modifier = Modifier.fillMaxSize(),
+    onError = { error -> println(error) },
+)</code></pre>
+  <p><code>DynamicShader</code> fills its modifier's bounds. <code>uTime</code> and <code>uResolution</code> are set for you. Android <code>minSdk</code> must be 24 or higher.</p>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+  <p>You write the shader once, in AGSL (Android's name for Skia's shading language). <code>DynamicShader</code> picks the renderer for each platform:</p>
+
+  <div class="flow">
+    <div class="node source">Your AGSL / SkSL<br><small>half4 main(float2 fragCoord)</small></div>
+    <div class="arrow">&darr;</div>
+    <div class="node api"><code>DynamicShader</code><br><small>parses uniforms, sets uTime / uResolution, checks types</small></div>
+    <div class="arrow">&darr;</div>
+    <div class="branches">
+      <div class="branch">
+        <div class="platform">iOS &middot; Desktop &middot; Web</div>
+        <div class="node">Skia <code>RuntimeEffect</code></div>
+        <small>Compose already draws with Skia on these platforms, so the shader goes straight to it.</small>
+      </div>
+      <div class="branch">
+        <div class="platform">Android 13+</div>
+        <div class="node"><code>RuntimeShader</code></div>
+        <small>The platform's AGSL compiler, drawn as a <code>ShaderBrush</code>.</small>
+      </div>
+      <div class="branch rust">
+        <div class="platform">Android 7&ndash;12</div>
+        <div class="node">Rust: AGSL &rarr; GLSL ES 1.00</div>
+        <div class="arrow small">&darr;</div>
+        <div class="node">OpenGL ES 2.0 on a <code>TextureView</code></div>
+        <small>Prebuilt <code>libdynamic_shaders.so</code> for all four ABIs, shipped in the AAR.</small>
+      </div>
+    </div>
+  </div>
+
+  <h3>The Android 7&ndash;12 renderer</h3>
+  <p>Android added runtime shaders in API 33. For older devices, the <code>dynamicshaders-gl</code> artifact includes a Rust library that:</p>
+  <ol>
+    <li><strong>Translates</strong> the AGSL to GLSL ES 1.00. It maps <code>float2</code>/<code>half4</code> to <code>vec2</code>/<code>vec4</code>, strips <code>layout(color)</code>, adds <code>saturate</code> when the shader uses it, and wraps your <code>main</code> so <code>fragCoord</code> has a top-left origin, the same as on Skia. A <code>#line</code> directive keeps compiler errors pointing at your own line numbers.</li>
+    <li><strong>Draws</strong> a full-screen quad with OpenGL ES 2.0 on a dedicated EGL thread. It renders into a <code>TextureView</code>, so the shader composites like any other composable: z-order, clipping and alpha all work.</li>
+    <li><strong>Stays safe</strong>. JNI methods are bound with <code>RegisterNatives</code>, every entry point catches Rust panics, and the library's consumer keep rule keeps the bridge working in R8-minified apps. The native libraries are 16&nbsp;KB page aligned for Google Play.</li>
+  </ol>
+  <p>The <code>gradient.agsl</code> sample, as the translator outputs it:</p>
+  <div class="compare">
+<pre><code class="label">AGSL (what you write)</code><code>uniform float uTime;
+uniform float2 uResolution;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / uResolution;
+    float3 col = 0.5 + 0.5 * cos(
+        uTime + uv.xyx + float3(0.0, 2.0, 4.0));
+    return half4(half3(col), 1.0);
+}</code></pre>
+<pre><code class="label">GLSL ES 1.00 (generated)</code><code>#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 _ds_resolution;
+#line 1
+uniform float uTime;
+uniform vec2 uResolution;
+
+vec4 _ds_main(vec2 fragCoord) {
+    vec2 uv = fragCoord / uResolution;
+    vec3 col = 0.5 + 0.5 * cos(
+        uTime + uv.xyx + vec3(0.0, 2.0, 4.0));
+    return vec4(vec3(col), 1.0);
+}
+
+void main() {
+    gl_FragColor = _ds_main(vec2(gl_FragCoord.x,
+        _ds_resolution.y - gl_FragCoord.y));
+}</code></pre>
+  </div>
+  <p>To see on a new Android device what Android 7&ndash;12 users get, pass <code>backend = ShaderBackend.OpenGL</code>. <code>shaderRendererName()</code> returns the renderer in use.</p>
+</section>
+
+<section id="shaders">
+  <h2>Writing shaders</h2>
+  <ul class="rules">
+    <li><strong>The entry point is <code>half4 main(float2 fragCoord)</code>.</strong> Use <code>float2</code>&ndash;<code>float4</code> or <code>half2</code>&ndash;<code>half4</code>. Do not use <code>gl_FragColor</code>, <code>precision</code> or <code>#version</code>.</li>
+    <li><strong><code>fragCoord</code> is in pixels from the top-left corner</strong> on every platform.</li>
+    <li><strong>Return premultiplied color:</strong> <code>half4(rgb * a, a)</code>.</li>
+    <li><strong>Write float literals as <code>1.0</code>, not <code>1</code>.</strong> Skia converts <code>1</code> for you; GLSL ES 1.00 on Android 7&ndash;12 rejects it.</li>
+    <li><strong>Loops need constant bounds.</strong></li>
+    <li><strong>No child effects</strong> (<code>uniform shader</code>, <code>colorFilter</code>, <code>blender</code>). The library draws generated graphics only, not images or other composables.</li>
+  </ul>
+
+  <h3>Uniforms</h3>
+  <p>Pass values in a map keyed by uniform name. A value whose type does not match its declaration is skipped and reported through <code>onError</code>. Names the shader does not declare are ignored.</p>
+  <table>
+    <thead><tr><th>Shader declaration</th><th>Kotlin value</th></tr></thead>
+    <tbody>
+      <tr><td><code>uniform float uTime;</code></td><td>Set for you: seconds since start</td></tr>
+      <tr><td><code>uniform float2 uResolution;</code></td><td>Set for you: size in pixels</td></tr>
+      <tr><td><code>float</code></td><td><code>2f.asUniform()</code>, <code>ShaderUniform.FloatValue(2f)</code></td></tr>
+      <tr><td><code>float2</code></td><td><code>ShaderUniform.Vec2(x, y)</code>, <code>offset.asUniform()</code>, <code>ShaderUniform.normalized(point, bounds)</code></td></tr>
+      <tr><td><code>float3</code></td><td><code>ShaderUniform.Vec3(...)</code>, <code>ShaderUniform.rgb(color)</code></td></tr>
+      <tr><td><code>float4</code>, <code>layout(color) half4</code></td><td><code>ShaderUniform.Vec4(...)</code>, <code>color.asUniform()</code></td></tr>
+      <tr><td><code>int</code> &hellip; <code>int4</code></td><td><code>3.asUniform()</code>, <code>ShaderUniform.IntVec2(...)</code> &hellip;</td></tr>
+    </tbody>
+  </table>
+  <p>Changing a uniform never recompiles the shader; changing the shader string does. Set <code>animate = false</code> for a static shader so it only redraws when an input changes.</p>
+  <p>The sample shaders are in <a href="https://github.com/jakepurple13/DynamicShaders/tree/main/shaders"><code>shaders/</code></a>.</p>
+</section>
+
+<section id="testing">
+  <h2>Tested on every renderer</h2>
+  <p>The same pixel tests run everywhere. They draw real shaders and read back real pixels: solid color, top-left origin, uniform updates, the frame-clock time, compile-error recovery, and every sample shader. CI runs them:</p>
+  <ul>
+    <li>on the desktop JVM, the iOS simulator, and headless Chrome (JS and Wasm);</li>
+    <li>on Android emulators at API 29, 31 and 34, once for each <code>ShaderBackend</code>;</li>
+    <li>in Rust, with unit tests for the translator and every sample checked by <code>glslangValidator</code> as GLSL ES 1.00.</li>
+  </ul>
+  <p>CI also checks that the native libraries are 16&nbsp;KB aligned, and runs a minified R8 release build on an emulator with every backend.</p>
+</section>
+
+<section id="benchmarks">
+  <h2>Benchmarks</h2>
+  <p>The <a href="https://github.com/jakepurple13/DynamicShaders/actions/workflows/benchmarks.yml">Benchmarks workflow</a> runs on every push to <code>main</code>:</p>
+  <ul>
+    <li>criterion for the Rust translator;</li>
+    <li>kotlinx-benchmark for Skia compile and full 512&times;512 Compose frames on the JVM (CPU raster);</li>
+    <li>androidx microbenchmark for the Rust OpenGL renderer on an emulator.</li>
+  </ul>
+  <p>Emulator and CI numbers are for spotting regressions, not for predicting how a real device performs.</p>
+  <div id="bench-output"><p class="muted">No benchmark results have been published yet.</p></div>
+</section>
+
+<section id="agents">
+  <h2>For AI coding agents</h2>
+  <p>DynamicShaders includes instructions for AI coding agents, so they write shaders that work on every renderer, including the Android 7&ndash;12 fallback:</p>
+  <ul>
+    <li><a href="skill/SKILL.md"><code>SKILL.md</code></a>: an agent skill with the API, shader rules, error messages and their fixes. Copy it into your project's skills folder, for example <code>.claude/skills/dynamic-shaders/SKILL.md</code>.</li>
+    <li>Claude Code plugin:
+<pre><code>/plugin marketplace add jakepurple13/DynamicShaders
+/plugin install dynamic-shaders@dynamic-shaders</code></pre></li>
+    <li><a href="llms.txt"><code>llms.txt</code></a> (index) and <a href="llms-full.txt"><code>llms-full.txt</code></a> (everything in one file), for agents that read documentation from the web.</li>
+    <li><a href="https://github.com/jakepurple13/DynamicShaders/blob/main/AGENTS.md"><code>AGENTS.md</code></a> for agents that work on the library itself.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Apache 2.0 &middot; <a href="https://github.com/jakepurple13/DynamicShaders">GitHub</a> &middot; <a href="api/dynamicshaders/">API: dynamicshaders</a> &middot; <a href="api/dynamicshaders-gl/">API: dynamicshaders-gl</a></p>
+</footer>
+
+<script>
+// Latest published version from Maven Central.
+fetch("https://search.maven.org/solrsearch/select?q=g:com.programmersbox+AND+a:dynamicshaders&rows=1&wt=json")
+  .then(r => r.json())
+  .then(d => { const v = d.response.docs[0]?.latestVersion; if (v) document.getElementById("version").textContent = v; })
+  .catch(() => {});
+
+// Benchmark results from the latest run on main.
+fetch("benchmarks.json")
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(data => {
+    const rows = data.results.map(r =>
+      `<tr><td>${r.suite}</td><td><code>${r.name}</code></td><td class="num">${r.value.toFixed(1)} ${r.unit}</td></tr>`).join("");
+    const when = new Date(data.generated).toLocaleString();
+    const commit = data.commit ? ` for <code>${data.commit.slice(0, 7)}</code>` : "";
+    document.getElementById("bench-output").innerHTML =
+      `<p class="muted">Measured ${when}${commit}. Lower is better.</p>
+       <table><thead><tr><th>Suite</th><th>Benchmark</th><th class="num">Time</th></tr></thead><tbody>${rows}</tbody></table>`;
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

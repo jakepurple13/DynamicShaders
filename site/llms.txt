@@ -1,0 +1,30 @@
+# DynamicShaders
+
+> Compose Multiplatform library (Maven: com.programmersbox:dynamicshaders) that draws one AGSL/SkSL fragment shader on Android, iOS, desktop (JVM) and web (JS, Wasm). It uses RuntimeShader on Android 13+, Skia RuntimeEffect on iOS/desktop/web, and a bundled Rust OpenGL ES 2.0 renderer (AGSL translated to GLSL ES 1.00) on Android 7-12. Apps add one dependency and nothing else.
+
+Key facts for writing code with it:
+
+- API: `DynamicShader(shader: String, modifier, uniforms: Map<String, ShaderUniform>, animate = true, timeWrapSeconds = 3600f, backend = ShaderBackend.Auto, onError: ((String?) -> Unit)?)` in package `com.programmersbox.dynamicshaders`.
+- The shader entry point is `half4 main(float2 fragCoord)`. `fragCoord` is in pixels, top-left origin. Return premultiplied color.
+- Declare `uniform float uTime;` and `uniform float2 uResolution;` and they are set automatically.
+- Write float literals as `1.0`, not `1`; the GLSL ES 1.00 fallback on Android 7-12 rejects implicit int to float conversion.
+- Child effects (`uniform shader`) are not supported.
+- `backend = ShaderBackend.OpenGL` forces the Android 7-12 renderer on any Android device, for testing.
+
+## Docs
+
+- [Agent skill (complete usage guide)](https://jakepurple13.github.io/DynamicShaders/skill/SKILL.md): API, shader rules, uniform type table, patterns, error messages and fixes
+- [Overview and how it works](https://jakepurple13.github.io/DynamicShaders/)
+- [API reference: dynamicshaders](https://jakepurple13.github.io/DynamicShaders/api/dynamicshaders/)
+- [API reference: dynamicshaders-gl](https://jakepurple13.github.io/DynamicShaders/api/dynamicshaders-gl/): the Android OpenGL ES renderer, usable on its own as GlShaderView / GlShaderRenderer
+
+## Examples
+
+- [Sample shaders](https://github.com/jakepurple13/DynamicShaders/tree/main/shaders): gradient, plasma, caustics, rings
+- [Sample app source](https://github.com/jakepurple13/DynamicShaders/blob/main/sample/shared/src/commonMain/kotlin/com/programmersbox/dynamicshaders/sample/App.kt)
+- [Live demo](https://jakepurple13.github.io/DynamicShaders/demo/)
+
+## Optional
+
+- [Repository guide for contributors (AGENTS.md)](https://github.com/jakepurple13/DynamicShaders/blob/main/AGENTS.md)
+- [Full text in one file (llms-full.txt)](https://jakepurple13.github.io/DynamicShaders/llms-full.txt)

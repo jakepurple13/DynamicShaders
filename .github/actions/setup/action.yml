@@ -1,0 +1,30 @@
+name: Set up build
+description: JDK, Gradle, and optionally the Rust Android targets and the NDK for dynamicshaders-gl.
+inputs:
+  android-native:
+    description: Install the Rust Android targets and the NDK.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: zulu
+        java-version: 21
+    - uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+    - if: inputs.android-native == 'true'
+      shell: bash
+      run: |
+        rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+        NDK=$(grep '^android-ndk' gradle/libs.versions.toml | cut -d'"' -f2)
+        SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+        yes | "$SDKMANAGER" --licenses > /dev/null || true
+        "$SDKMANAGER" --install "ndk;${NDK}" > /dev/null
+    - if: inputs.android-native == 'true'
+      uses: actions/cache@v6
+      with:
+        path: dynamicshaders-gl/rust/target
+        key: cargo-android-${{ runner.os }}-${{ hashFiles('dynamicshaders-gl/rust/Cargo.lock', 'dynamicshaders-gl/rust/src/**') }}
+        restore-keys: cargo-android-${{ runner.os }}-

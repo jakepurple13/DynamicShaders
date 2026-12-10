@@ -1,0 +1,7 @@
+TEAM_ID=
+
+PRODUCT_NAME=DynamicShaders
+PRODUCT_BUNDLE_IDENTIFIER=com.programmersbox.dynamicshaders.sample.DynamicShaders$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0

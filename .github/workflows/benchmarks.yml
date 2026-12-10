@@ -1,0 +1,95 @@
+name: Benchmarks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust translator (criterion)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo bench --bench translate
+        working-directory: dynamicshaders-gl/rust
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-rust
+          path: dynamicshaders-gl/rust/target/criterion
+
+  jvm:
+    name: JVM / Skia (kotlinx-benchmark)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Pull requests get a quick run that proves the benchmarks work; main gets real numbers.
+      - run: ./gradlew :benchmarks:jvm:${{ github.event_name == 'pull_request' && 'smokeBenchmark' || 'benchmark' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-jvm
+          path: benchmarks/jvm/build/reports/benchmarks
+
+  android:
+    name: Android (androidx microbenchmark, emulator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/setup
+        with:
+          android-native: "true"
+      - run: ./gradlew :benchmarks:android:assembleReleaseAndroidTest
+      # Emulator numbers are for spotting regressions in CI, not for comparing with devices.
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew :benchmarks:android:connectedReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,UNLOCKED,LOW-BATTERY,DEBUGGABLE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-android
+          path: benchmarks/android/build/outputs/connected_android_test_additional_output
+
+  report:
+    name: Report
+    needs: [rust, jvm, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: bench
+      - name: Collect results
+        run: |
+          mkdir -p collected/dynamicshaders-gl/rust/target collected/benchmarks/jvm/build/reports
+          cp -r bench/bench-rust collected/dynamicshaders-gl/rust/target/criterion
+          cp -r bench/bench-jvm collected/benchmarks/jvm/build/reports/benchmarks
+          cp -r bench/bench-android collected/android
+          python3 scripts/collect-benchmarks.py collected benchmarks.json benchmarks.md
+          { echo "## Benchmarks"; echo; cat benchmarks.md; } >> "$GITHUB_STEP_SUMMARY"
+      # The Pages workflow publishes the latest benchmarks.json from main.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks
+          path: |
+            benchmarks.json
+            benchmarks.md
