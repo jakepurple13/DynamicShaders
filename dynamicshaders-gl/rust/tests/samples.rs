@@ -19,7 +19,12 @@ fn sample_shaders() -> Vec<PathBuf> {
 
 fn glslang() -> Option<String> {
     let bin = std::env::var("GLSLANG_VALIDATOR").unwrap_or_else(|_| "glslangValidator".into());
-    Command::new(&bin).arg("--version").output().ok().filter(|o| o.status.success()).map(|_| bin)
+    Command::new(&bin)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|_| bin)
 }
 
 #[test]
@@ -41,8 +46,12 @@ fn translated_samples_are_valid_glsl_es_100() {
     let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("glsl");
     std::fs::create_dir_all(&out_dir).unwrap();
     for path in sample_shaders() {
-        let glsl = translate(&std::fs::read_to_string(&path).unwrap()).unwrap().glsl;
-        let file = out_dir.join(path.file_stem().unwrap()).with_extension("frag");
+        let glsl = translate(&std::fs::read_to_string(&path).unwrap())
+            .unwrap()
+            .glsl;
+        let file = out_dir
+            .join(path.file_stem().unwrap())
+            .with_extension("frag");
         std::fs::write(&file, format!("#version 100\n{glsl}")).unwrap();
         let result = Command::new(&bin).arg(&file).output().unwrap();
         assert!(
